@@ -428,3 +428,81 @@ older entries that say `docs/<file>` or `apps/p3/docs/<file>` now are `apps/p3/d
   from 45 to 50, because after five parallel streams glibc keeps about 10 MiB it freed, the session's own data is
   about 4 MiB, and the glibc setting that removes it only helps on Linux; then to 55, because Node 26's workers settle
   about 7 MiB above Node 24's and 50 failed one run in five on Node 26).
+- **p3 ships as a single executable, likely (owner, 2026-11-17):** p3 itself is likely distributed as a Node single
+  executable application (SEA: one binary per platform with Node and p3's code inside), not installed from npm; the
+  packages (the API `@earendil-works/p3` that plugins type-check against, Chord and the others) still go to npm. First
+  step: the local release build (`release:p3:local`) also makes the executable, and the release tests, the memory test
+  and the bench run against it beside the npm install, measured overnight. Later the release uploads the executables.
+- **Base entries live in `src/bootstrap/` (owner, 2026-11-18; refines "Base entries are named after what they are"):**
+  the process entries (the `p3` command, the server, a session worker, the supervisor, the single executable's main)
+  move from `apps/p3/`'s root to `apps/p3/src/bootstrap/`, keeping their names; the root holds no `.ts` files.
+- **Packaging is its own work, later (owner, 2026-11-18; replaces the first step of "p3 ships as a single executable,
+  likely"):** the single-executable build made for the local release is taken out again; packaging p3 (an executable,
+  the native desktop apps) becomes a package of its own in p3 that someone takes on. The measurements stay as the
+  record: a Node 26 executable matched the npm install on Node 26 in every number, 156 MiB on disk (36 MB as xz); a
+  Node 24 executable cannot give workers their V8 flags and failed the memory budget; coding-agent's Bun binary is
+  117 MiB (42 MB as xz). The move of the entries to `src/bootstrap/` stays.
+- **Lock decisions wait for slice 6 (owner, 2026-11-18):** the lock sheet study's decisions (fewer layers, folding
+  locks into `harness.tools`, presets, the lock list; private: `/home/badlogic/chord-notes/research/p3-locks-sheet/`)
+  are taken when locks are built, not before. The owner is not convinced locks are any good: slice 6 starts by
+  questioning the mechanism itself, not only its details.
+- **p3 ships with its own Node (owner, 2026-11-18):** p3 is only shipped with a Node of its own (bundled beside it, or
+  a single executable), so p3 controls the Node version a user runs; no install runs on a Node p3 did not choose.
+  Slice 27's decision 1 is settled by it: the terminal's sandbox gets Node 26, whose permission model blocks the
+  network. Whether the minimum for running from a checkout rises to Node 26 is still open.
+- **Node 26 or newer everywhere (owner, 2026-11-18: "node 26+ all the way"):** p3's minimum Node is 26, also for running
+  from a checkout and for its tests; Node 24 support goes (its branch in the workers' V8 flags, its test runs).
+- **The terminal's sandbox runs on p3's minimum Node; shipped p3 carries a fixed one (owner, 2026-11-18):** Node 26.5.1
+  fixed a high-severity hole in the permission model (CVE-2026-58043) that the terminal's sandbox (slice 27) relies on.
+  The sandbox accepts the older Nodes p3 supports (from 26.3.1, the phone's Termux Node) with that hole; the Node p3 ships
+  with is 26.5.1 or newer, so shipped installs have the fix.
+- **Packages: owners, audits, sign-off and browser testing (owner, 2026-11-18, for the team's package work; the guides
+  in `guides/` carry them):**
+  - **Chord and Durable belong to Mario.** Package builders and their agents never change `packages/chord` or
+    `packages/durable`; an agent that needs a change there writes it up (the problem, an example, the change it needs)
+    and tells its user to take it to Mario.
+  - **p3's shared base and test code belong to Mario:** `src/kit`, `src/api`, `src/bootstrap`, `src/install.ts`, the
+    test harnesses (`test/topology.ts`, `test/launched.ts`, `test/commands.ts`); changes there go to him.
+  - **The whole team audits.** Whoever pushes a package posts a short video or explainer on its Linear issue and in
+    #packages on Discord; the team signs off.
+  - **Browser testing beyond headless Chromium is manual, by people with the devices, and part of the sign-off:** Safari
+    on iOS, Firefox on Android, Chrome on Android.
+- **No lazy loading in plugins for now (owner, 2026-11-18):** plugins keep loading their whole facet at a process's
+  start (the plugin build refuses `import()`); no Chord change for it. A package that wants a heavy library in a worker
+  facet measures its cost per idle worker and brings it to Mario.
+- **The owner is a person (Mario, 2026-11-22; supersedes the owner kind of "The principal is identity only"):** the
+  principal is `{ kind: "person", id, name }`, `worker { session }` or `server`; there is no `owner` kind. The owner is
+  the person whose row in the people plugin has the owner flag: made at the server's first start (named after the OS
+  user, renamed later), exactly one, and never removable. Why: one kind of caller instead of a special case in every
+  plugin; owner rights are data, read live (`SessionAccess` and `AppAccess` answer a person whose row says owner as
+  writing every session and entering every app; `admitOwner` admits the owner's objects); the owner is a member of
+  groups and sessions, brings things and has options like anyone, and whatever was stored as `owner` (who brought a
+  thing, an author) is the owner's person's id. The owner link and `p3`'s command sign in as the owner's person.
+- **Things are made by how their kind says; sessions follow one party (Mario, 2026-11-23; `base.md`, "Things"):**
+  a thing is one record of its kind with one id, a name and an owner (a person, a group, the Pi, or nobody), kept by
+  the sessions plugin; its kind keeps only what is in it, by that id, on the server. Sessions use things through
+  links, with options per party.
+  - **A kind says how its things come to exist** (`creation`): `content` (a canvas, notes, a checklist: a writer of
+    a session or its agent makes one there, owned by nobody), `person` (a login, an inbox, an MCP server: a person
+    makes one in "My things", for themselves, one of their groups, or as the owner for the Pi), `plugin` (the coding
+    tools: only server code, `ensureThing`; the default for a kind that says nothing). Why: the agent works for
+    every writer of its session, so whatever it could make for someone, any writer, a guest too, could have it make.
+    It therefore makes only content, never an owned thing, never gives one an owner, never changes options. And
+    power belongs to whoever pays for it or owns the machine: a login is made by the person who signs in, the coding
+    tools on this machine by the Pi, never by a guest who adds a second one with other options.
+  - **"In all my sessions"** (`everywhere`) is the thing's owner's choice; **a session follows one party, or
+    nobody**, and has that party's `everywhere` things, live, while the party writes in it (following the owner
+    includes the Pi's). The owner and an app's server code choose whom a session follows; the coding app's sessions
+    follow the owner who made them. Why: defaults without adding by hand. A new session has the coding tools and
+    the owner's login, and a login added later reaches the sessions that follow its owner, with no copies to keep in
+    step. This is live inheritance, which the owner ruled out on 2026-11-22; he took it back for this one case,
+    with one party per session so it stays explainable. Its open problems, and those of the reviews of the things
+    model, are decided with Armin (`next.md`, "Open, with Armin").
+  - Superseded: a kind's own records with `ref`, members bringing things (`BringThings`, `ThingKinds.records`), the
+    agent making things for a member or the Pi and keeping them.
+- **Plugins are trusted; a shell is its machine's user (Mario, 2026-11-23, after Armin's question):** admission
+  confines people and the agent, never plugins: a plugin the owner installs may reach any store and object on its
+  host, and no contract lists which plugins may get it (no isolation in one process, no loss of extensibility). An
+  agent with a shell on a machine can do whatever that machine's user can, the Pi's data and the command socket
+  included: that is how it writes plugins. Confining an agent means no shell, or a location without the owner's files
+  (a sandbox). Documented in `base.md`, "What admission confines".
